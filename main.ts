@@ -1,63 +1,65 @@
-// Longest palindromic substring length, one answer per stdin line.
-// Manacher's algorithm: linear time even on lines of several thousand
-// characters, where expand-around-center would be quadratic on runs
-// of one repeated character.
+// Longest palindromic substring length for every input line.
+// Manacher's algorithm, linear time, exact character comparison.
 
-function longestPalindrome(chars) {
-  const n = chars.length;
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+function longestPalindrome(line: string): number {
+  const n = line.length;
   if (n === 0) return 0;
   let best = 1;
 
-  // Odd-length palindromes: radius[i] = how far the palindrome
-  // centred at i reaches to each side.
-  const odd = new Array(n).fill(0);
+  // Odd-length palindromes: radius[i] counts palindromes centred on i.
+  const odd = new Int32Array(n);
   let left = 0;
   let right = -1;
   for (let i = 0; i < n; i++) {
     let k = i > right ? 1 : Math.min(odd[left + right - i], right - i + 1);
-    while (i - k >= 0 && i + k < n && chars[i - k] === chars[i + k]) k++;
-    odd[i] = k--;
-    if (i + k > right) {
-      left = i - k;
-      right = i + k;
+    while (i - k >= 0 && i + k < n && line[i - k] === line[i + k]) k++;
+    odd[i] = k;
+    if (2 * k - 1 > best) best = 2 * k - 1;
+    if (i + k - 1 > right) {
+      left = i - k + 1;
+      right = i + k - 1;
     }
-    const len = 2 * odd[i] - 1;
-    if (len > best) best = len;
   }
 
-  // Even-length palindromes: radius[i] = half-length of the
-  // palindrome centred between i - 1 and i.
-  const even = new Array(n).fill(0);
+  // Even-length palindromes: radius[i] counts palindromes centred
+  // between i - 1 and i.
+  const even = new Int32Array(n);
   left = 0;
   right = -1;
   for (let i = 0; i < n; i++) {
     let k = i > right ? 0 : Math.min(even[left + right - i + 1], right - i + 1);
-    while (i - k - 1 >= 0 && i + k < n && chars[i - k - 1] === chars[i + k]) k++;
-    even[i] = k--;
-    if (i + k > right) {
-      left = i - k - 1;
-      right = i + k;
+    while (i - k - 1 >= 0 && i + k < n && line[i - k - 1] === line[i + k]) k++;
+    even[i] = k;
+    if (2 * k > best) best = 2 * k;
+    if (i + k - 1 > right) {
+      left = i - k;
+      right = i + k - 1;
     }
-    const len = 2 * even[i];
-    if (len > best) best = len;
   }
 
   return best;
 }
 
-let data = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  data += chunk;
-});
-process.stdin.on("end", () => {
-  if (data.length === 0) return;
-  const lines = data.split("\n");
-  // A trailing newline ends the last line; it does not add one.
-  if (lines[lines.length - 1] === "") lines.pop();
-  const answers = lines.map((line) => {
-    const clean = line.endsWith("\r") ? line.slice(0, -1) : line;
-    return String(longestPalindrome(Array.from(clean)));
-  });
-  process.stdout.write(answers.join("\n") + "\n");
-});
+const DEFAULT_INPUT_DIR = "/input";
+const DEFAULT_OUTPUT_DIR = "/output";
+
+function main(): void {
+  const inputDir = process.env.MAKEFUN_INPUT_DIR ?? DEFAULT_INPUT_DIR;
+  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? DEFAULT_OUTPUT_DIR;
+  const names = readdirSync(inputDir).filter((name) => name.endsWith(".in"));
+  names.sort();
+  mkdirSync(outputDir, { recursive: true });
+  for (const name of names) {
+    const text = readFileSync(join(inputDir, name), "latin1");
+    const lines = text.split("\n");
+    if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    const answers = lines.map((line) => String(longestPalindrome(line)));
+    const outName = name.slice(0, -3) + ".out";
+    writeFileSync(join(outputDir, outName), answers.join("\n") + "\n", "latin1");
+  }
+}
+
+main();
